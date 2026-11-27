@@ -4,7 +4,7 @@
 # provides callable functions for Anvil Webapp
 # this is now in a github repository https://github.com/Berkshire-Archaeological-Society/anii-r2-server.git
 ##
-# Version 096
+# Version 097
 
 ##      
 # Author: Tony Bakker (BAS)
@@ -536,7 +536,9 @@ def dict_merge_nested_structure(data_dict, key_path, new_tables_dict):
             if col not in current_level[table_name]:
                 current_level[table_name].append(col)
 
-def convert_date(pdf, output_format='%d-%m-%Y'):
+def convert_date(pdf, output_date_format='%d-%m-%Y'):
+    #
+    output_datetime_format = output_date_format + " %H:%M:%S.%f%z"
     # 1. Catch true datetime64 and timezone-aware datetime columns
     all_date_cols = list(pdf.select_dtypes(include=['datetime', 'datetimetz']).columns)
     
@@ -570,45 +572,20 @@ def convert_date(pdf, output_format='%d-%m-%Y'):
 
     # 3. Convert and format globally
     for col in all_date_cols:
-        pdf[col] = (
-            pd.to_datetime(pdf[col], dayfirst=True, format='mixed', errors='coerce')
-            .dt.strftime(output_format)
-            .fillna('')
-        )
+      parsed_col = pd.to_datetime(pdf[col], dayfirst=True, format='mixed', errors='coerce')
+        
+      # Check if any non-null timestamp has a time other than 00:00:00
+      has_time = (
+            (parsed_col.dt.hour != 0) |
+            (parsed_col.dt.minute != 0) |
+            (parsed_col.dt.second != 0) |
+            (parsed_col.dt.microsecond != 0)
+      ).any()
+        
+      fmt = output_datetime_format if has_time else output_date_format
+      pdf[col] = parsed_col.dt.strftime(fmt).fillna('')
         
     return pdf
-
-
-#def convert_date(pdf):
-#
-#  # start conversion of pdf fields of yyyy-mm-dd to dd-mm-yyyy
-#  # 1. Identify true datetime64 pandas types (timestamps, datetime)
-#  all_date_cols  = list(pdf.select_dtypes(include=['datetime64']).columns)
-#  
-#  # 2. Dynamically scan 'object' (text/mixed) columns for hidden database dates
-#  for col in pdf.select_dtypes(include=['object']).columns:
-#    # Check if the column is a string type and make it lowercase
-#    col_str = str(col).lower()
-#        
-#    # CRITICAL SAFETY: Skip any column ending in Rtf or Txt, or if it is empty
-#    if col_str.endswith(ALLOWED_EXTENSIONS) or pdf[col].dropna().empty:
-#      continue
-#    
-#    # Sample the first (5) few non-null rows to see if they look like dates
-#    sample_series = pd.to_datetime(pdf[col].dropna().head(5), errors='coerce')
-#        
-#    # If the sample converts cleanly to datetimes, add it to our list
-#    if not sample_series.isna().all():
-#      all_date_cols.append(col)
-#
-#  # 3. Apply the dd-mm-yyyy string formatting globally
-#  for col in all_date_cols:
-#    pdf[col] = pd.to_datetime(pdf[col], errors='coerce').dt.strftime('%d-%m-%Y')
-#    # Clean up any NaT (Not a Time) missing data markers for Anvil
-#    pdf[col] = pdf[col].fillna('')
-#  
-#  # end of conversion of yyyy-mm-dd to dd-mm-yyyy fields
-#  return pdf
 
 def table_update(site_id,table_name,table):
   # 
@@ -2797,4 +2774,3 @@ logmsg('INFO',msg)
 # Now wait for calls from frontend (browser)
 
 #anvil.server.wait_forever() # to be commented out when running in Server Module
-
