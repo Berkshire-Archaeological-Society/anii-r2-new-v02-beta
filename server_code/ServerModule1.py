@@ -4,7 +4,7 @@
 # provides callable functions for Anvil Webapp
 # this is now in a github repository https://github.com/Berkshire-Archaeological-Society/anii-r2-server.git
 ##
-# Version 097
+# Version 099
 
 ##      
 # Author: Tony Bakker (BAS)
@@ -349,39 +349,63 @@ def validate_row(row,site_id,table_info,table_name):
           table_name in meta_data
           and column_name in meta_data[table_name]
           and col_meta.get("type") in ["list","multi_select"]
-         ):
+        ):
         # value has to be one or more (comma separated) elements in the list 
-       
-        # Convert incoming user value into a set of clean strings
-        # Split, strip, and capitalize each item individually
-        cap_items = [
-          item.strip().capitalize()
-          for item in str(value).split(",")
-          if item.strip()
-        ]
-        input_set = set(cap_items)
-        #input_set = {item.strip() for item in str(value).split(",") if item.strip()}
-        # 3. Check if all input values exist in the allowed set
-        if input_set.issubset(col_meta.get("options",[])) or col_meta.get("allow_other"):
+        allowed_options = col_meta.get("options", [])
+        option_map = {opt.lower(): opt for opt in allowed_options}
+        allow_other = col_meta.get("allow_other", False)
+
+        # Split incoming user value by commas and strip whitespace
+        raw_items = [item.strip() for item in str(value).split(",") if item.strip()]
+    
+        validated_items = []
+        all_valid = True
+        for item in raw_items:
+          lower_item = item.lower()
+          if lower_item in option_map:
+            # Take the exact original option value (preserving its casing)
+            #logmsg("DEBUG",f"added {option_map[lower_item]}")
+            validated_items.append(option_map[lower_item])
+          elif allow_other:
+            # Allow custom input if allow_other is enabled
+            #logmsg("DEBUG",f"added other {item}")
+            validated_items.append(item)
+          else:
+            all_valid = False
+            break
+
+        if all_valid and raw_items:
           is_valid = True
-          row[column_name] = ", ".join(cap_items)
+          row[column_name] = ", ".join(validated_items)
         else:
           is_valid = False
           err_msg = f"Invalid value {value} for {column_name}."
+        #logmsg("DEBUG",f"validate_items = {validated_items}")
       
       elif (
           table_name in meta_data
           and column_name in meta_data[table_name]
-          and col_meta.get("type") in ["dropdown","single_select"]
-         ):
-        # check for dropdown or single_select; value has to be one of the options defined for this column
-        cap_value = str(value).strip().capitalize()
-        if cap_value in col_meta.get("options", []) or col_meta.get("allow_other"):
+          and col_meta.get("type") in ["dropdown", "single_select"]
+        ):
+        # Check for dropdown or single_select; value has to be one of the options defined for this column
+        allowed_options = col_meta.get("options", [])
+        option_map = {opt.lower(): opt for opt in allowed_options}
+        allow_other = col_meta.get("allow_other", False)
+
+        clean_value = str(value).strip()
+        lower_value = clean_value.lower()
+
+        if lower_value in option_map:
+          # Use the exact original option value (preserving its casing)
           is_valid = True
-          row[column_name] = cap_value
+          row[column_name] = option_map[lower_value]
+        elif allow_other:
+          # Allow custom input if allow_other is enabled
+          is_valid = True
+          row[column_name] = clean_value
         else:
           is_valid = False
-          err_msg = f"Invalid value {cap_value} for {column_name}."
+          err_msg = f"Invalid value {value} for {column_name}."
 
       elif ("year" in column_name.lower()
           or (table_name in meta_data
